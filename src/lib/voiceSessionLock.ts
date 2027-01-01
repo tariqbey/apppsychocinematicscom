@@ -24,3 +24,8 @@ export function claimVoice(id: symbol, stop: () => void): void {
 export function releaseVoice(id: symbol): void {
   if (owner?.id === id) owner = null;
 }
+
+/** True while a voice session (Ava, Emma or a coach) is live. */
+export function voiceInUse(): boolean {
+  return owner !== null;
+}
