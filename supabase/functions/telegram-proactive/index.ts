@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { forbidden, requireUser } from "../_shared/auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
 
 const corsHeaders = {
@@ -130,7 +131,15 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+
     const { userId, messageType, customMessage, announcement } = await req.json();
+
+    // Messaging another user, or everyone (no userId), is for admins only.
+    if (userId !== caller.userId && !(await caller.isAdmin())) {
+      return forbidden(corsHeaders, "You can only message your own Telegram");
+    }
 
     // If userId provided, send to specific user; otherwise, can be used for broadcasts
     if (userId) {

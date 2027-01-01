@@ -1,5 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { requireUser } from "../_shared/auth.ts";
+import { checkRateLimit, rateLimitResponse } from "../_shared/rate-limiter.ts";
+import { consumePaidGeneration, creditsFor, paymentRequired, releasePaidGeneration } from "../_shared/credits.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -84,7 +87,15 @@ serve(async (req) => {
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!SUPABASE_SERVICE_ROLE_KEY) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
 
-    const { prompt, aspect_ratio = "1:1", resolution = "2k", images, user_id, character_mode } = await req.json();
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+    // The caller is whoever the token says; a user_id in the body is ignored.
+    const user_id = caller.userId;
+
+    const rateLimit = checkRateLimit(`image:${user_id}`, { maxRequests: 10, windowMs: 60000 });
+    if (!rateLimit.allowed) return rateLimitResponse(corsHeaders, rateLimit.resetIn);
+
+    const { prompt, aspect_ratio = "1:1", resolution = "2k", images, character_mode } = await req.json();
 
     if (!prompt) throw new Error("Prompt is required");
 
@@ -192,6 +203,10 @@ serve(async (req) => {
       }
     }
 
+    // Paid: needs a charge from deduct-credits that has not been spent yet.
+    const paid = await consumePaidGeneration(caller, "image", creditsFor({ mediaType: "image", resolution }));
+    if (!paid.ok) return paymentRequired(corsHeaders);
+
     const generateResponse = await fetch(generateUrl, {
       method: "POST",
       headers: {
@@ -204,6 +219,7 @@ serve(async (req) => {
     if (!generateResponse.ok) {
       const errorText = await generateResponse.text();
       console.error("Atlas Cloud generate error:", errorText);
+      await releasePaidGeneration(caller, paid.receiptId);
       throw new Error(`Failed to start generation: ${errorText}`);
     }
 

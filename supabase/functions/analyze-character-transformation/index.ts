@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { requireUser } from "../_shared/auth.ts";
+import { checkRateLimit, rateLimitResponse } from "../_shared/rate-limiter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,6 +13,11 @@ serve(async (req) => {
   }
 
   try {
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+    const rateLimit = checkRateLimit(`analyze-character-transformation:${caller.userId}`, { maxRequests: 10, windowMs: 60000 });
+    if (!rateLimit.allowed) return rateLimitResponse(corsHeaders, rateLimit.resetIn);
+
     const { archetype, archetypeScores, chiefAim, userName } = await req.json();
 
     // Safely extract archetype properties with defaults

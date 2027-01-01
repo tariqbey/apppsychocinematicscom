@@ -26,7 +26,7 @@ export function useDirectorProfiles() {
     try {
       // Fetch profiles that have collaboration info enabled
       const { data, error } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select(`
           user_id,
           display_name,

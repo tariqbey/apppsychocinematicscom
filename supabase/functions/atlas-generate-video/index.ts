@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { requireUser } from "../_shared/auth.ts";
+import { consumePaidGeneration, creditsFor, paymentRequired, releasePaidGeneration } from "../_shared/credits.ts";
 import { checkRateLimit, rateLimitResponse } from "../_shared/rate-limiter.ts";
 import { safeErrorResponse } from "../_shared/error-handler.ts";
 
@@ -142,38 +143,10 @@ serve(async (req) => {
       });
     }
 
-    // Authenticate user
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ success: false, error: "Authentication required", code: "E1001" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-    );
-    
-    // Use getClaims for ES256-signed JWTs (Lovable Cloud)
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
-    const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(token);
-    
-    if (claimsError || !claimsData?.claims?.sub) {
-      return new Response(JSON.stringify({ success: false, error: "Authentication failed", code: "E1001" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const userId = claimsData.claims.sub;
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+    const userId = caller.userId;
+    const supabase = caller.admin;
 
     // Rate limiting: 5 video generations per minute (expensive operation)
     const rateLimit = checkRateLimit(userId, { maxRequests: 5, windowMs: 60000 });
@@ -359,6 +332,14 @@ serve(async (req) => {
       }
     }
 
+    // Paid: needs a charge from deduct-credits that has not been spent yet, sized
+    // the way the app charges (an edit is charged as a 10-second video).
+    const requiredCredits = model === "kling-ai/v1.0/video-to-video"
+      ? creditsFor({ mediaType: "video", duration: 10 })
+      : creditsFor({ mediaType: "video", duration: Number(duration) > 0 ? Number(duration) : 5, model });
+    const paid = await consumePaidGeneration(caller, "video", requiredCredits);
+    if (!paid.ok) return paymentRequired(corsHeaders);
+
     // Retry logic for transient failures
     let generateResponse: Response | null = null;
     let lastError = "";
@@ -404,6 +385,7 @@ serve(async (req) => {
 
     if (!generateResponse || !generateResponse.ok) {
       console.error("Atlas Cloud all retries failed:", lastError);
+      await releasePaidGeneration(caller, paid.receiptId);
       return new Response(JSON.stringify({ 
         success: false, 
         error: "Video provider temporarily unavailable. Please try again in a few moments.", 

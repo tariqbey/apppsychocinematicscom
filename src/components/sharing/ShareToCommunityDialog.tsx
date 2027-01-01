@@ -88,7 +88,7 @@ export function ShareToCommunityDialog({
       setIsSearching(true);
       try {
         const { data, error } = await supabase
-          .from("user_profiles")
+          .from("public_profiles")
           .select("user_id, display_name, avatar_url")
           .ilike("display_name", `%${searchQuery}%`)
           .neq("user_id", user?.id || "")

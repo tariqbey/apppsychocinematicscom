@@ -75,7 +75,7 @@ export default function AwardsCeremony() {
         // Fetch user profiles for winners
         const userIds = [...new Set(existingAwards.map(a => a.user_id))];
         const { data: profiles } = await supabase
-          .from("user_profiles")
+          .from("public_profiles")
           .select("user_id, display_name, avatar_url")
           .in("user_id", userIds);
 
@@ -126,7 +126,7 @@ export default function AwardsCeremony() {
 
       // Get user counts
       const { count: totalUsers } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("*", { count: "exact", head: true })
         .lte("created_at", endOfYear);
 
@@ -149,7 +149,7 @@ export default function AwardsCeremony() {
         .map(([id]) => id);
 
       const { data: topScorerProfiles } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url")
         .in("user_id", topScorerIds);
 
@@ -165,7 +165,7 @@ export default function AwardsCeremony() {
 
       // Get longest streaks
       const { data: streakData } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url, best_streak")
         .order("best_streak", { ascending: false })
         .limit(5);
@@ -186,7 +186,7 @@ export default function AwardsCeremony() {
 
       const movieUserIds = communityMoviesData?.map(m => m.user_id) || [];
       const { data: movieUserProfiles } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name")
         .in("user_id", movieUserIds);
 

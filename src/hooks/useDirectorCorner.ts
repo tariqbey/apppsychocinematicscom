@@ -48,7 +48,7 @@ export function useDirectorCorner() {
       // Fetch user profiles for display names and avatars
       const userIds = [...new Set(postsData?.map(p => p.user_id) || [])];
       const { data: profiles } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url")
         .in("user_id", userIds);
 
@@ -167,7 +167,7 @@ export function useDirectorCorner() {
 
       const userIds = [...new Set(commentsData?.map(c => c.user_id) || [])];
       const { data: profiles } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url")
         .in("user_id", userIds);
 
@@ -249,7 +249,7 @@ export function useDirectorCorner() {
           const newPost = payload.new as Post;
           // Fetch display name for the new post
           const { data: profile } = await supabase
-            .from("user_profiles")
+            .from("public_profiles")
             .select("display_name")
             .eq("user_id", newPost.user_id)
             .single();

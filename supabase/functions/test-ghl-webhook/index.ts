@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { forbidden, requireUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,6 +14,11 @@ serve(async (req) => {
   }
 
   try {
+    // Posts a test order into the live CRM, so it is for admins only.
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+    if (!(await caller.isAdmin())) return forbidden(corsHeaders, "Admins only");
+
     const { name, email, phone } = await req.json();
 
     const subscriptionStartsAt = new Date();

@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { forbidden, requireUser } from '../_shared/auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -216,7 +217,15 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+
     const { user_id, payload, targetEndpoint } = await req.json();
+
+    // A user may only notify their own devices; admins may notify anyone.
+    if (user_id && user_id !== caller.userId && !(await caller.isAdmin())) {
+      return forbidden(corsHeaders, 'You can only send notifications to your own devices');
+    }
 
     if (!user_id || !payload) {
       return new Response(

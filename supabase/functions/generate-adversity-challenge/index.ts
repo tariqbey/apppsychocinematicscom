@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { requireUser } from "../_shared/auth.ts";
+import { checkRateLimit, rateLimitResponse } from "../_shared/rate-limiter.ts";
 import { SUCCESS_PRINCIPLES_KB, generateVisualizationPrompt } from "../_shared/success-principles-kb.ts";
 import { CINEMATOGRAPHY_TECHNIQUES, NLP_AFFIRMATION_PATTERNS, getCinematographyForScene } from "../_shared/cinematography-nlp-kb.ts";
 
@@ -13,6 +15,11 @@ serve(async (req) => {
   }
 
   try {
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+    const rateLimit = checkRateLimit(`generate-adversity-challenge:${caller.userId}`, { maxRequests: 10, windowMs: 60000 });
+    if (!rateLimit.allowed) return rateLimitResponse(corsHeaders, rateLimit.resetIn);
+
     const { scenarioType, targetTrait, episodeContext, generateVisualization = false, referencePhotoUrl } = await req.json();
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");

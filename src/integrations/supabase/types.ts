@@ -2693,26 +2693,18 @@ export type Database = {
         Row: {
           avatar_url: string | null
           best_streak: number | null
+          bio: string | null
+          can_offer: string | null
+          cover_image_url: string | null
+          created_at: string | null
           current_streak: number | null
           display_name: string | null
+          looking_for: string | null
+          public_vision: string | null
+          show_collaboration_info: boolean | null
           show_on_leaderboard: boolean | null
+          skills: string[] | null
           user_id: string | null
-        }
-        Insert: {
-          avatar_url?: string | null
-          best_streak?: number | null
-          current_streak?: number | null
-          display_name?: string | null
-          show_on_leaderboard?: boolean | null
-          user_id?: string | null
-        }
-        Update: {
-          avatar_url?: string | null
-          best_streak?: number | null
-          current_streak?: number | null
-          display_name?: string | null
-          show_on_leaderboard?: boolean | null
-          user_id?: string | null
         }
         Relationships: []
       }

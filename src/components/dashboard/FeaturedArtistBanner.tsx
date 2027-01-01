@@ -49,7 +49,7 @@ export function FeaturedArtistBanner() {
       if (weeklyData) {
         // Get profile info
         const { data: profile } = await supabase
-          .from("user_profiles")
+          .from("public_profiles")
           .select("display_name, avatar_url")
           .eq("user_id", weeklyData.user_id)
           .single();

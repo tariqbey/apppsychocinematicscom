@@ -64,7 +64,7 @@ export default function DirectorProfilePage() {
     try {
       // Fetch profile - only select public-safe fields (no phone, no sensitive settings)
       const { data: profileData, error: profileError } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url, bio, current_streak, best_streak, created_at, cover_image_url, public_vision")
         .eq("user_id", userId)
         .maybeSingle();

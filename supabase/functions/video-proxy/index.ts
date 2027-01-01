@@ -40,11 +40,22 @@ serve(async (req) => {
       );
     }
 
-    // Validate URL is from our storage
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    if (!videoUrl.startsWith(supabaseUrl || "") && !videoUrl.includes("supabase.co/storage")) {
+    // Only this project's own storage may be fetched. The old check matched any
+    // URL that merely contained "supabase.co/storage", which let the proxy fetch
+    // other sites on the caller's behalf.
+    let allowed = false;
+    try {
+      const target = new URL(videoUrl);
+      const own = new URL(Deno.env.get("SUPABASE_URL") ?? "");
+      allowed = target.protocol === "https:" &&
+        target.host === own.host &&
+        target.pathname.startsWith("/storage/v1/object/");
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) {
       return new Response(
-        JSON.stringify({ error: "Only Supabase storage URLs are allowed" }),
+        JSON.stringify({ error: "Only this app's storage URLs are allowed" }),
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

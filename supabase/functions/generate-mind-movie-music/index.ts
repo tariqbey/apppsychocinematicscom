@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { requireUser } from "../_shared/auth.ts";
+import { checkRateLimit, rateLimitResponse } from "../_shared/rate-limiter.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { generateLyricsSystemPrompt } from "../_shared/lyrics-kb.ts";
 
@@ -56,7 +58,15 @@ serve(async (req) => {
   }
 
   try {
+    const caller = await requireUser(req, corsHeaders);
+    if (caller instanceof Response) return caller;
+
     const body: RequestBody = await req.json();
+    // Status polling is frequent; only the calls that cost money are limited.
+    if (body.action !== 'check-status') {
+      const rateLimit = checkRateLimit(`music:${caller.userId}`, { maxRequests: 6, windowMs: 60000 });
+      if (!rateLimit.allowed) return rateLimitResponse(corsHeaders, rateLimit.resetIn);
+    }
     console.log(`[generate-mind-movie-music] Action: ${body.action}`);
 
     // Initialize Supabase client

@@ -88,7 +88,7 @@ export function useFeaturedContent() {
 
       if (weeklyData) {
         const { data: profile } = await supabase
-          .from("user_profiles")
+          .from("public_profiles")
           .select("display_name, avatar_url")
           .eq("user_id", weeklyData.user_id)
           .single();
@@ -114,7 +114,7 @@ export function useFeaturedContent() {
 
       if (monthlyData) {
         const { data: profile } = await supabase
-          .from("user_profiles")
+          .from("public_profiles")
           .select("display_name, avatar_url")
           .eq("user_id", monthlyData.user_id)
           .single();
@@ -144,7 +144,7 @@ export function useFeaturedContent() {
       // Fetch user profiles
       const userIds = [...new Set(data?.map((m) => m.user_id) || [])];
       const { data: profiles } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url")
         .in("user_id", userIds);
 
@@ -196,7 +196,7 @@ export function useFeaturedContent() {
       // Fetch user profiles
       const userIds = [...new Set(data?.map((a) => a.user_id) || [])];
       const { data: profiles } = await supabase
-        .from("user_profiles")
+        .from("public_profiles")
         .select("user_id, display_name, avatar_url")
         .in("user_id", userIds);
 
