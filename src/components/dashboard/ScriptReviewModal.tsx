@@ -18,6 +18,8 @@ interface ScriptReviewModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   aim: ChiefAimData;
+  /** The signed written statement, when the person has written one. */
+  statement?: string | null;
   chiefAimSongUrl?: string | null;
   onEdit?: () => void;
   onAdjust?: () => void;
@@ -29,6 +31,7 @@ export const ScriptReviewModal = ({
   open, 
   onOpenChange, 
   aim,
+  statement,
   chiefAimSongUrl,
   onEdit,
   onAdjust,
@@ -138,6 +141,33 @@ export const ScriptReviewModal = ({
         <div className="space-y-5 mt-4">
           {hasAim ? (
             <>
+              {statement?.trim() ? (
+                <div className="space-y-3">
+                  <p className="font-ui text-xs uppercase tracking-[0.2em] text-gold">
+                    Read this aloud — see yourself already there
+                  </p>
+                  <p className="font-script text-lg text-foreground leading-relaxed whitespace-pre-wrap">
+                    {statement.trim()}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="p-4 rounded-lg border border-gold/30 bg-gold/5 flex flex-col sm:flex-row sm:items-center gap-3">
+                    <p className="text-sm text-foreground flex-1">
+                      Your aim isn't written as a signed statement yet. That statement is what you read here every day.
+                    </p>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        onOpenChange(false);
+                        onEdit?.();
+                      }}
+                      className="bg-gradient-to-r from-gold to-amber-soft"
+                    >
+                      Write and sign it
+                    </Button>
+                  </div>
+
               {/* Screenplay header */}
               <div className="text-center border-b border-border/30 pb-4">
                 <p className="font-ui text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
@@ -196,6 +226,9 @@ export const ScriptReviewModal = ({
                   {aim.plan}
                 </p>
               </div>
+
+                </>
+              )}
 
               {/* Screenplay footer line */}
               <div className="text-center py-2">

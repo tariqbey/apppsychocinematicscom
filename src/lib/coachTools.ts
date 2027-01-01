@@ -117,7 +117,9 @@ export async function runCoachTool(userId: string, name: string, args: Json): Pr
       case "getCurrentChiefAim": {
         const { data } = await supabase
           .from("user_profiles")
-          .select("chief_aim_what, chief_aim_by_when, chief_aim_exchange, chief_aim_plan, director_character_name, display_name")
+          .select(
+            "chief_aim_what, chief_aim_definite_quantity, chief_aim_by_when, chief_aim_exchange, chief_aim_plan, chief_aim_written_statement, director_character_name, display_name",
+          )
           .eq("user_id", userId)
           .maybeSingle();
         return data ?? { error: "No Chief Aim set yet" };

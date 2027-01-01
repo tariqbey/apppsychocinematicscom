@@ -34,6 +34,7 @@ interface DailyRitualChecklistProps {
     exchange: string;
     plan: string;
   };
+  chiefAimStatement?: string | null;
   chiefAimSongUrl?: string | null;
   onEditChiefAim?: () => void;
   onAdjustChiefAim?: () => void;
@@ -50,6 +51,7 @@ export const DailyRitualChecklist = ({
   onJournalClick,
   onScriptReviewClick,
   chiefAim,
+  chiefAimStatement,
   chiefAimSongUrl,
   onEditChiefAim,
   onAdjustChiefAim,
@@ -588,6 +590,7 @@ export const DailyRitualChecklist = ({
       open={showScriptModal}
       onOpenChange={setShowScriptModal}
       aim={chiefAim || { what: '', byWhen: '', exchange: '', plan: '' }}
+      statement={chiefAimStatement}
       chiefAimSongUrl={chiefAimSongUrl}
       onEdit={onEditChiefAim}
       onAdjust={onAdjustChiefAim}

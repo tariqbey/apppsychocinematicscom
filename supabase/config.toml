@@ -123,3 +123,6 @@ verify_jwt = false
 
 [functions.ava-session-summary]
 verify_jwt = false
+
+[functions.nuance-session-token]
+verify_jwt = false

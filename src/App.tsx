@@ -42,6 +42,8 @@ const KnowledgeGraph = lazy(() => import("./pages/KnowledgeGraph"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 // Ava, the in-app assistant (live avatar + GPT-Live voice). Lazy so the avatar SDK stays out of the main bundle.
 const AvaAssistant = lazy(() => import("./components/ava/AvaAssistant").then((m) => ({ default: m.AvaAssistant })));
+// Emma, the live video coach (Nuance Live). Lazy for the same reason.
+const EmmaCoach = lazy(() => import("./components/emma/EmmaCoach").then((m) => ({ default: m.EmmaCoach })));
 
 const queryClient = new QueryClient();
 
@@ -93,6 +95,9 @@ const App = () => (
             {/* Own Suspense boundary so page loads never hide or pause Ava mid-conversation. */}
             <Suspense fallback={null}>
               <AvaAssistant />
+            </Suspense>
+            <Suspense fallback={null}>
+              <EmmaCoach />
             </Suspense>
             <PWAInstallPrompt />
             <PWAUpdatePrompt />

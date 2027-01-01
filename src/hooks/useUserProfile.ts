@@ -26,6 +26,9 @@ export interface UserProfile {
   chief_aim_exchange: string | null;
   chief_aim_plan: string | null;
   chief_aim_song_url?: string | null;
+  chief_aim_definite_quantity?: string | null;
+  chief_aim_written_statement?: string | null;
+  chief_aim_self_confidence_formula?: string | null;
   current_act: string | null;
   mind_movie_url: string | null;
   current_streak: number | null;

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
@@ -12,6 +12,21 @@ import { TheaterView } from "@/components/theater/TheaterView";
 import { EditBay } from "@/components/studio/EditBay";
 import { DailyScorecard } from "@/components/scorecard/DailyScorecard";
 import { ChiefAimWizard } from "@/components/chief-aim/ChiefAimWizard";
+import {
+  COACH_DRAFT_EVENT,
+  type ChiefAimSavePayload,
+  type CoachAimDraft,
+  applyCoachAimDraft,
+  buildDraft,
+  composeStatement,
+  loadDraftExtras,
+  parseDeadline,
+  readSignature,
+  signStatement,
+  storeCoachAimExtras,
+  takeCoachAimDraft,
+  toISODate,
+} from "@/lib/chiefAim";
 import { ChiefAimAdjustDialog } from "@/components/chief-aim/ChiefAimAdjustDialog";
 import { MindMovieScriptWizard, TimelineExportData } from "@/components/mind-movie/MindMovieScriptWizard";
 import { MovieVault } from "@/components/mind-movie/MovieVault";
@@ -82,6 +97,7 @@ const Index = () => {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showChiefAimWizard, setShowChiefAimWizard] = useState(false);
   const [showChiefAimAdjust, setShowChiefAimAdjust] = useState(false);
+  const [coachAimDraft, setCoachAimDraft] = useState<CoachAimDraft | null>(null);
   const [showMindMovieWizard, setShowMindMovieWizard] = useState(false);
   const [showMovieVault, setShowMovieVault] = useState(false);
   const [selectedMovieId, setSelectedMovieId] = useState<string | undefined>();
@@ -188,14 +204,37 @@ const Index = () => {
     setEpisodeForMovie(null);
   }, [episodeForMovie, updateEpisode]);
 
-  const handleSaveChiefAim = useCallback(async (aim: { what: string; byWhen: string; exchange: string; plan: string }) => {
-    await updateProfile({
+  const handleSaveChiefAim = useCallback(async (aim: ChiefAimSavePayload) => {
+    const updates: Parameters<typeof updateProfile>[0] = {
       chief_aim_what: aim.what,
       chief_aim_by_when: aim.byWhen,
       chief_aim_exchange: aim.exchange,
       chief_aim_plan: aim.plan,
-    });
-  }, [updateProfile]);
+    };
+
+    if (aim.statement !== undefined) {
+      // Saved from the builder: the signed statement comes with it.
+      updates.chief_aim_written_statement = aim.statement;
+      updates.chief_aim_definite_quantity = aim.quantity ?? null;
+      updates.chief_aim_self_confidence_formula = aim.selfConfidenceFormula ?? null;
+    } else if (profile?.chief_aim_written_statement) {
+      // Changed elsewhere (Adjust with AI): rewrite the statement so the daily
+      // reading never shows the old aim, and keep the signature on it.
+      const signature = readSignature(profile.chief_aim_written_statement);
+      const draft = buildDraft(
+        { ...aim, quantity: profile.chief_aim_definite_quantity },
+        loadDraftExtras(user?.id),
+      );
+      const signedOn = signature?.date ? parseDeadline(signature.date) : null;
+      updates.chief_aim_written_statement = signStatement(
+        composeStatement(draft),
+        signature?.name || "",
+        signedOn ? toISODate(signedOn) : "",
+      );
+    }
+
+    await updateProfile(updates);
+  }, [updateProfile, profile?.chief_aim_written_statement, profile?.chief_aim_definite_quantity, user?.id]);
 
   // Use profile data - empty values for new users
   const chiefAim = {
@@ -209,12 +248,50 @@ const Index = () => {
   const dayNumber = profile?.day_number || 1;
 
   // Phase progress checks
+  const chiefAimForBuilder = useMemo(() => {
+    const saved = {
+      what: profile?.chief_aim_what || "",
+      byWhen: profile?.chief_aim_by_when || "",
+      exchange: profile?.chief_aim_exchange || "",
+      plan: profile?.chief_aim_plan || "",
+      quantity: profile?.chief_aim_definite_quantity,
+      statement: profile?.chief_aim_written_statement,
+      selfConfidenceFormula: profile?.chief_aim_self_confidence_formula,
+    };
+    // A draft Emma took down out loud is laid over the saved aim; nothing is stored until it is signed.
+    return coachAimDraft ? applyCoachAimDraft(saved, coachAimDraft) : saved;
+  }, [
+    coachAimDraft,
+    profile?.chief_aim_what,
+    profile?.chief_aim_by_when,
+    profile?.chief_aim_exchange,
+    profile?.chief_aim_plan,
+    profile?.chief_aim_definite_quantity,
+    profile?.chief_aim_written_statement,
+    profile?.chief_aim_self_confidence_formula,
+  ]);
+
   const chiefAimComplete = Boolean(
     profile?.chief_aim_what && 
     profile?.chief_aim_by_when && 
     profile?.chief_aim_exchange && 
     profile?.chief_aim_plan
   );
+
+  // Emma (the voice coach) can hand over an aim she took down out loud: open the builder with it.
+  useEffect(() => {
+    if (authLoading || !user) return;
+    const open = () => {
+      const draft = takeCoachAimDraft();
+      if (!draft) return;
+      storeCoachAimExtras(draft, user.id);
+      setCoachAimDraft(draft);
+      setShowChiefAimWizard(true);
+    };
+    open();
+    window.addEventListener(COACH_DRAFT_EVENT, open);
+    return () => window.removeEventListener(COACH_DRAFT_EVENT, open);
+  }, [authLoading, user]);
 
   // Check for openWizard URL parameter (from Character Builder)
   useEffect(() => {
@@ -413,6 +490,7 @@ const Index = () => {
             }}
             onRitualProgressChange={refreshRitualProgress}
              chiefAim={chiefAim}
+             chiefAimStatement={profile?.chief_aim_written_statement}
              chiefAimSongUrl={profile?.chief_aim_song_url}
              onEditChiefAim={() => setShowChiefAimWizard(true)}
              onAdjustChiefAim={() => setShowChiefAimAdjust(true)}
@@ -725,8 +803,11 @@ const Index = () => {
       {showChiefAimWizard && (
         <ChiefAimWizard
           isOpen={showChiefAimWizard}
-          onClose={() => setShowChiefAimWizard(false)}
-          initialAim={chiefAim}
+          onClose={() => {
+            setShowChiefAimWizard(false);
+            setCoachAimDraft(null);
+          }}
+          initialAim={chiefAimForBuilder}
           onSave={handleSaveChiefAim}
         />
       )}

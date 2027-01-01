@@ -32,7 +32,7 @@ export const VALID_ASPECT_RATIOS = [
 ] as const;
 
 export const VALID_CHIEF_AIM_STEPS = [
-  "what", "byWhen", "exchange", "plan"
+  "what", "byWhen", "why", "exchange", "plan", "statement"
 ] as const;
 
 export const VALID_MESSAGE_ROLES = [

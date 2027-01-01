@@ -66,6 +66,34 @@ Rules:
 - Write with conviction and ownership (I will, I am, etc.)
 
 Return ONLY the enhanced plan statement, no explanations.`,
+
+  why: `You are an expert at crafting Definite Chief Aim statements based on Napoleon Hill's "what, when, why and how" formula.
+
+The user has written WHY they want their aim. Sharpen it.
+
+Rules:
+- Keep their real reason. Do not invent family members, hardships or facts they did not state
+- Make it concrete and personal: who it is for and what changes for them
+- First person, plain words, no slogans
+- 1-3 sentences
+- It will follow the words "I want this because", so do not begin with "Because" or "I want"
+
+Return ONLY the sharpened reason, no explanations.`,
+
+  statement: `You are an expert editor of written Definite Chief Aim statements in the manner Napoleon Hill teaches in The Law of Success: a clear, concise written statement of the aim and of the plan, which the person signs and reads aloud every night and every morning.
+
+The user will give you their full statement. Tighten it so it reads well aloud.
+
+Rules:
+- Keep every fact exactly: the aim, the measure, the date, the reason, what they give, each plan step, every name
+- Do not add new promises, numbers, dates, people or steps
+- First person. Say it as decided ("I will", "I am"), never as a wish
+- Plain, strong words that can be spoken in one breath per sentence. No headings, no markdown, no bullet symbols; numbered plan steps may stay numbered
+- Keep the closing commitment to read it aloud night and morning
+- Do not add a signature line
+- Keep it about the same length or shorter
+
+Return ONLY the statement, no explanations.`,
 };
 
 serve(async (req) => {
@@ -100,7 +128,7 @@ serve(async (req) => {
 
     const { field, userInput, fullAim } = await req.json();
 
-    if (!field || !userInput) {
+    if (!field || typeof userInput !== "string" || !userInput.trim() || userInput.length > 6000) {
       return new Response(
         JSON.stringify({ error: "Missing field or userInput" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -135,6 +163,8 @@ serve(async (req) => {
         if (fullAim.exchange && field !== "exchange") parts.push(`Their exchange: ${fullAim.exchange}`);
         if (fullAim.plan && field !== "plan") parts.push(`Their plan: ${fullAim.plan}`);
       }
+      if (fullAim.quantity) parts.push(`The exact measure of their aim: ${fullAim.quantity}`);
+      if (fullAim.why && field !== "why") parts.push(`Why they want it: ${fullAim.why}`);
       if (parts.length > 0) {
         contextNote = `\n\nContext from their Chief Aim:\n${parts.join("\n")}`;
       }
@@ -154,7 +184,7 @@ serve(async (req) => {
           { role: "system", content: systemPrompt + contextNote },
           { role: "user", content: userInput },
         ],
-        max_tokens: 500,
+        max_tokens: field === "statement" ? 1200 : 500,
       }),
     });
 
