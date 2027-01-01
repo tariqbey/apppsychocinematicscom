@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useModalDialogOpen } from "@/hooks/useModalDialogOpen";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Conversation } from "@nuancelabs/js-sdk";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,7 @@ export function EmmaCoach() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const modalOpen = useModalDialogOpen();
 
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
@@ -348,6 +350,8 @@ export function EmmaCoach() {
   };
 
   if (!user || HIDDEN_ON.includes(location.pathname)) return null;
+  // Idle, Emma is just a button: hide it under a modal, which would swallow the tap anyway.
+  const showLauncher = !open && !modalOpen;
 
   const active = phase !== "idle";
   const statusText =
@@ -369,7 +373,7 @@ export function EmmaCoach() {
     <>
       <audio ref={audioRef} autoPlay className="hidden" />
 
-      {!open && (
+      {showLauncher && (
         <button
           data-ava-panel
           onClick={() => {

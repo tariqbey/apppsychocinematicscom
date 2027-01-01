@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useModalDialogOpen } from "@/hooks/useModalDialogOpen";
 import { Button } from "@/components/ui/button";
 import { ExternalLink, Loader2, Mic, MicOff, Minimize2, PhoneOff, Sparkles, X } from "lucide-react";
 import { JarvisOrb } from "@/components/director-ai/JarvisOrb";
@@ -66,6 +67,7 @@ function VisualCard({ visual, onClose }: { visual: AvaVisual; onClose: () => voi
 export function AvaAssistant() {
   const navigate = useNavigate();
   const location = useLocation();
+  const modalOpen = useModalDialogOpen();
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [visual, setVisual] = useState<AvaVisual | null>(null);
@@ -127,6 +129,8 @@ export function AvaAssistant() {
   };
 
   if (!user || HIDDEN_ON.includes(location.pathname)) return null;
+  // Idle, Ava is just a button: hide it under a modal, which would swallow the tap anyway.
+  const showLauncher = !open && !modalOpen;
 
   const orbState =
     status === "speaking" ? "speaking" : status === "thinking" || status === "connecting" ? "processing" : status === "listening" ? "listening" : "idle";
@@ -137,7 +141,7 @@ export function AvaAssistant() {
       <audio ref={audioElRef} autoPlay className="hidden" />
 
       {/* Launcher */}
-      {!open && (
+      {showLauncher && (
         <button
           data-ava-panel
           onClick={openAndStart}
