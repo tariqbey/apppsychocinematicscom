@@ -1,9 +1,9 @@
 // Emma's tools for Nuance Live (Responses delegation). Nuance runs at most 16 tools per
 // conversation, so this is a chosen set, not everything Ava has.
 // Keep in sync with src/lib/emma/tools.ts, which runs them in the browser.
-import { COACH_FUNCTION_TOOLS } from "./coach-tools-schema.ts";
-import { MEMORY_FUNCTION_TOOLS } from "./memory-tools-schema.ts";
-import { AVA_UI_TOOLS } from "./ava-ui-tools-schema.ts";
+import { COACH_FUNCTION_TOOLS } from "../../supabase/functions/_shared/coach-tools-schema.js";
+import { MEMORY_FUNCTION_TOOLS } from "../../supabase/functions/_shared/memory-tools-schema.js";
+import { AVA_UI_TOOLS } from "../../supabase/functions/_shared/ava-ui-tools-schema.js";
 
 type Tool = {
   type: string;

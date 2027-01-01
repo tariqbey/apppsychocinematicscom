@@ -15,7 +15,7 @@ import { claimVoice, releaseVoice } from "@/lib/voiceSessionLock";
  * it into the builder, runs today's tasks, remembers what was said, and follows up.
  *
  * The call lives here at the app root, so it keeps going while she moves the user between
- * pages. The session token comes from the nuance-session-token function; the API key
+ * pages. The session token comes from the /api/nuance-token function; the API key
  * never reaches the browser. Her tools run in src/lib/emma/tools.ts.
  */
 
@@ -155,18 +155,15 @@ export function EmmaCoach() {
       const conversation = sdk.createNuanceConversation({
         // Asked for when the call starts, never on page load: a token is only good for a minute.
         token: async () => {
-          const { data, error: fnError } = await supabase.functions.invoke("nuance-session-token", {
-            body: { currentPage: pageLabel(currentPath()), timeOfDay: timeOfDay() },
+          const { data: auth } = await supabase.auth.getSession();
+          const response = await fetch("/api/nuance-token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.session?.access_token ?? ""}` },
+            body: JSON.stringify({ currentPage: pageLabel(currentPath()), timeOfDay: timeOfDay() }),
           });
-          if (fnError || !data?.token) {
-            let message = data?.error as string | undefined;
-            try {
-              const body = await (fnError as { context?: Response } | null)?.context?.json();
-              message = body?.error ?? message;
-            } catch {
-              // The response had no JSON body; use the generic message below.
-            }
-            startFailureRef.current = message ?? "Emma couldn't start. Try again in a moment.";
+          const data = await response.json().catch(() => null);
+          if (!response.ok || !data?.token) {
+            startFailureRef.current = (data?.error as string | undefined) ?? "Emma couldn't start. Try again in a moment.";
             throw new Error(startFailureRef.current);
           }
           openerRef.current = typeof data.opener === "string" ? data.opener : "";

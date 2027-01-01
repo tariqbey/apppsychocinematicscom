@@ -1,38 +1,9 @@
-// Emma, the live video coach (Nuance Live, https://docs.nuancelabs.ai).
-//
-// The browser asks this function for a short-lived session token when the user presses
-// Start. The Nuance API key stays here. Everything about the conversation is fixed by the
-// token: who Emma is, what she knows about this user, and the tools her backend may call.
-// The tools themselves run in the browser under the user's own session (RLS); see
-// src/lib/emma/tools.ts.
-//
-// Nuance's API character is "mira" (its own Emma character is reserved for the Nuance
-// app), so Emma is Mira's face and voice with the name and personality set below.
-//
-// Secrets: NUANCE_API_KEY (required, starts with nk_).
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
-import { AVA_DESTINATIONS_GUIDE } from "../_shared/ava-ui-tools-schema.ts";
-import { EMMA_TOOLS } from "../_shared/emma-tools-schema.ts";
-import { loadSessionMemory, streakLine, type SessionMemory } from "../_shared/session-memory.ts";
+// Emma's prompts (Nuance Live): who she is, and the rules her backend follows for each tool.
+// Used by api/nuance-token.ts, the function that mints her session token.
+import { AVA_DESTINATIONS_GUIDE } from "../../supabase/functions/_shared/ava-ui-tools-schema.js";
+import { streakLine, type SessionMemory } from "../../supabase/functions/_shared/session-memory.js";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-const NUANCE_API = "https://api.nuancelabs.ai";
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
-const clip = (s: unknown, max: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-
-interface Aim {
+export interface Aim {
   what: string;
   quantity: string;
   byWhen: string;
@@ -65,7 +36,7 @@ function aimBlock(aim: Aim): string {
 }
 
 /** Emma's own prompt: who she is, how she talks, when she hands work to her backend. */
-function buildPersonaPrompt(name: string, aim: Aim, m: SessionMemory, page: string, timeOfDay: string): string {
+export function buildPersonaPrompt(name: string, aim: Aim, m: SessionMemory, page: string, timeOfDay: string): string {
   const lastTalk = m.daysSinceLastTalk === null
     ? "This is the first time you two talk."
     : m.daysSinceLastTalk === 0
@@ -111,7 +82,7 @@ You speak first. Greet ${name} by name like you were waiting on them, hit the st
 }
 
 /** The backend's rules: how to use each tool. Its answers are spoken by Emma. */
-function buildBackendInstructions(name: string): string {
+export function buildBackendInstructions(name: string): string {
   return `You are the working backend for Emma, a blunt, warm goals coach talking live with ${name}. Emma speaks your results aloud in her own words, so answer in one to three short plain sentences, numbers as words, no lists or symbols.
 
 TOOL RULES
@@ -128,114 +99,3 @@ TOOL RULES
 
 LIMITS: no medical, mental health, legal, tax or financial advice, and no religious or spiritual guidance. Keep it on goals, plans, tasks and follow-through.`;
 }
-
-async function endUserId(userId: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
-  const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `u_${hex.slice(0, 40)}`;
-}
-
-const START_ERRORS: Record<string, string> = {
-  credits_spent: "Emma is out of talk time. Add credits on the Nuance platform's Billing page.",
-  start_limit: "Emma has started too many conversations this hour. Try again in a bit.",
-  app_review_held: "Nuance is still reviewing Emma's setup. Try again later today.",
-  organization_paused: "Emma is paused on the Nuance account. Check the Nuance platform.",
-  policy_curfew: "Emma is paused for this account for now. Try again later.",
-};
-
-serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
-  try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
-
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(authHeader.replace("Bearer ", ""));
-    const userId = claimsData?.claims?.sub ? String(claimsData.claims.sub) : "";
-    if (claimsError || !userId) return json({ error: "Invalid token" }, 401);
-
-    const apiKey = Deno.env.get("NUANCE_API_KEY");
-    if (!apiKey) return json({ error: "Emma isn't set up yet: add the NUANCE_API_KEY secret.", code: "not_configured" }, 503);
-
-    const body = await req.json().catch(() => ({}));
-    const page = clip(body?.currentPage, 120);
-    const timeOfDay = clip(body?.timeOfDay, 20);
-
-    const [{ data: profile }, memory] = await Promise.all([
-      userClient
-        .from("user_profiles")
-        .select(
-          "display_name, director_character_name, chief_aim_what, chief_aim_by_when, chief_aim_exchange, chief_aim_plan, chief_aim_definite_quantity, chief_aim_written_statement",
-        )
-        .eq("user_id", userId)
-        .maybeSingle(),
-      loadSessionMemory(userClient, userId),
-    ]);
-
-    const name = clip(profile?.display_name || profile?.director_character_name, 80) || "Director";
-    const aim: Aim = {
-      what: clip(profile?.chief_aim_what, 600),
-      quantity: clip(profile?.chief_aim_definite_quantity, 200),
-      byWhen: clip(profile?.chief_aim_by_when, 80),
-      exchange: clip(profile?.chief_aim_exchange, 600),
-      plan: clip(profile?.chief_aim_plan, 1200),
-      statement: clip(profile?.chief_aim_written_statement, 2500),
-    };
-    // Keep the prompt well under Nuance's 20,000-character limit.
-    memory.memories = memory.memories.slice(0, 30).map((line) => clip(line, 240));
-    memory.lastSessions = memory.lastSessions.slice(0, 3).map((line) => clip(line, 500));
-
-    const resp = await fetch(`${NUANCE_API}/session-tokens`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        personality: { system_prompt: buildPersonaPrompt(name, aim, memory, page, timeOfDay) },
-        interface_setup: {
-          delegation: {
-            type: "responses",
-            responses: { model: "default", instructions: buildBackendInstructions(name), tools: EMMA_TOOLS },
-          },
-          runtime_tools: { stay_quiet: true, call_time: true },
-          // Voice only: Emma doesn't look through the user's camera.
-          video: { input: { camera: false } },
-        },
-        end_user_id: await endUserId(userId),
-      }),
-    });
-
-    const text = await resp.text();
-    if (!resp.ok) {
-      console.error("nuance-session-token error", resp.status, text);
-      let code = "";
-      try {
-        const parsed = JSON.parse(text);
-        code = String(parsed?.code ?? parsed?.error?.code ?? "");
-      } catch {
-        // Not JSON; fall through to the generic message.
-      }
-      const message = START_ERRORS[code] ??
-        (resp.status === 401 ? "The Nuance API key was refused. Check the NUANCE_API_KEY secret." : "Nuance couldn't start Emma.");
-      return json({ error: message, code: code || "nuance_error", status: resp.status, detail: text.slice(0, 500) }, 502);
-    }
-
-    const data = JSON.parse(text);
-    if (Array.isArray(data?.warnings) && data.warnings.length) {
-      console.warn("nuance-session-token warnings", data.warnings);
-    }
-    return json({
-      token: data.token,
-      warnings: data.warnings ?? [],
-      opener: `The call just connected. Open now the way your Opening says: greet ${name}, then ${
-        memory.streakState === "cold" ? "call out the cold streak" : memory.streakState === "hot" ? "give them their props for the streak" : "follow up on last time"
-      }, and ask one question.`,
-    });
-  } catch (e) {
-    console.error("nuance-session-token error", e);
-    return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
-  }
-});

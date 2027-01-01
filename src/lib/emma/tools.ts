@@ -1,6 +1,6 @@
 /**
  * Runs Emma's tool calls in the browser, under the user's own session (RLS).
- * The list the model sees lives in supabase/functions/_shared/emma-tools-schema.ts;
+ * The list the model sees lives in api/_emma/tools-schema.ts;
  * keep the two in sync.
  */
 import { runCoachTool } from "@/lib/coachTools";
