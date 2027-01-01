@@ -187,7 +187,8 @@ export function EmmaCoach() {
         if (!isCurrent()) return;
         switch (event.type) {
           case "avatar-preparing":
-            setPhase("preparing");
+            // Only on the way in. If it fires again mid-call, keep her on screen.
+            setPhase((current) => (current === "live" ? current : "preparing"));
             break;
           case "tracks-changed":
             try {

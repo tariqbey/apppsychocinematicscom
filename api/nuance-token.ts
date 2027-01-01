@@ -103,23 +103,43 @@ export default async function handler(req: Request): Promise<Response> {
     memory.memories = memory.memories.slice(0, 30).map((line) => clip(line, 240));
     memory.lastSessions = memory.lastSessions.slice(0, 3).map((line) => clip(line, 500));
 
-    const resp = await fetch(`${NUANCE_API}/session-tokens`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        personality: { system_prompt: buildPersonaPrompt(name, aim, memory, page, timeOfDay) },
-        interface_setup: {
-          delegation: {
-            type: "responses",
-            responses: { model: "default", instructions: buildBackendInstructions(name), tools: EMMA_TOOLS },
-          },
-          runtime_tools: { stay_quiet: true, call_time: true },
-          // Voice only: Emma doesn't look through the user's camera.
-          video: { input: { camera: false } },
-        },
-        end_user_id: await endUserId(userId),
-      }),
-    });
+    const systemPrompt = buildPersonaPrompt(name, aim, memory, page, timeOfDay);
+    const interfaceSetup = {
+      delegation: {
+        type: "responses",
+        responses: { model: "default", instructions: buildBackendInstructions(name), tools: EMMA_TOOLS },
+      },
+      runtime_tools: { stay_quiet: true, call_time: true },
+      // Voice only: Emma doesn't look through the user's camera.
+      video: { input: { camera: false } },
+    };
+    const endUser = await endUserId(userId);
+    const mint = (personaId?: string) =>
+      fetch(`${NUANCE_API}/session-tokens`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          personality: { system_prompt: systemPrompt, ...(personaId ? { persona_id: personaId } : {}) },
+          interface_setup: interfaceSetup,
+          end_user_id: endUser,
+        }),
+      });
+
+    // Ask for the face set in EMMA_PERSONA_ID (Nuance's own "emma" unless changed). Nuance
+    // keeps some characters for its own app; when it refuses the face, fall back to the
+    // default one so the call still starts, and log which faces it says are allowed.
+    const wanted = (process.env.EMMA_PERSONA_ID ?? "emma").trim();
+    let persona = wanted || "default";
+    let resp = await mint(wanted || undefined);
+    if (!resp.ok && wanted) {
+      const refusal = await resp.clone().text();
+      if (/unknown_persona|reserved_persona|persona_unavailable/.test(refusal)) {
+        console.warn("nuance-token persona refused", wanted, refusal.slice(0, 600));
+        persona = "default";
+        resp = await mint();
+      }
+    }
+    console.log("nuance-token persona used", persona);
 
     const text = await resp.text();
     if (!resp.ok) {
@@ -140,6 +160,7 @@ export default async function handler(req: Request): Promise<Response> {
     if (Array.isArray(data?.warnings) && data.warnings.length) console.warn("nuance-token warnings", data.warnings);
     return json({
       token: data.token,
+      persona,
       warnings: data.warnings ?? [],
       opener: `The call just connected. Open now the way your Opening says: greet ${name}, then ${
         memory.streakState === "cold" ? "call out the cold streak" : memory.streakState === "hot" ? "give them their props for the streak" : "follow up on last time"
