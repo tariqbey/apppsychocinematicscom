@@ -177,7 +177,6 @@ export function EmmaCoach() {
         },
         // Voice only: the camera is never opened.
         mediaDevices: { cameraEnabled: false },
-        timezone: timeZone,
       });
       conversationRef.current = conversation;
       const isCurrent = () => conversationRef.current === conversation;
@@ -222,9 +221,6 @@ export function EmmaCoach() {
             break;
           case "mic-silent-changed":
             setNotice(event.silent ? "Your microphone is on but no sound is coming through." : null);
-            break;
-          case "policy-warning":
-            setNotice("Heads up: what was just said breaks the service's rules. More of it will end the call.");
             break;
           case "time-remaining":
             if (event.secondsRemaining <= 60) setNotice("About a minute left on this call.");
