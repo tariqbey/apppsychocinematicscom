@@ -19,10 +19,19 @@ export const config = { runtime: "edge" };
 
 const NUANCE_API = "https://api.nuancelabs.ai";
 
+// The app is served from more than one address, so the page may call this cross-origin.
+// The caller is identified by their login token, never by cookies, so any origin may ask.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+};
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS },
   });
 }
 
@@ -43,6 +52,7 @@ const START_ERRORS: Record<string, string> = {
 };
 
 export default async function handler(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {

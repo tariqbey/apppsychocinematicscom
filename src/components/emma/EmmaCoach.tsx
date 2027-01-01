@@ -19,6 +19,12 @@ import { claimVoice, releaseVoice } from "@/lib/voiceSessionLock";
  * never reaches the browser. Her tools run in src/lib/emma/tools.ts.
  */
 
+// Emma's token function runs on Vercel. The app is also served from other addresses
+// (the Lovable-hosted domain), which have no /api of their own, so those call it by full URL.
+const EMMA_TOKEN_URL = window.location.hostname.endsWith(".vercel.app")
+  ? "/api/nuance-token"
+  : "https://apppsychocinematicscom.vercel.app/api/nuance-token";
+
 const HIDDEN_ON = ["/signup", "/reset-password"];
 
 type Phase = "idle" | "connecting" | "preparing" | "live";
@@ -156,7 +162,7 @@ export function EmmaCoach() {
         // Asked for when the call starts, never on page load: a token is only good for a minute.
         token: async () => {
           const { data: auth } = await supabase.auth.getSession();
-          const response = await fetch("/api/nuance-token", {
+          const response = await fetch(EMMA_TOKEN_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.session?.access_token ?? ""}` },
             body: JSON.stringify({ currentPage: pageLabel(currentPath()), timeOfDay: timeOfDay() }),
